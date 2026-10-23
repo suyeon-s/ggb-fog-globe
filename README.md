@@ -1,0 +1,17 @@
+# Golden Gate Fog Globe
+
+Three.js/WebGL interactive fog globe. The Golden Gate Bridge, headlands, glass shell, and shallow sculpted sea base are rendered in 3D. Dense silver microflakes create the fog appearance without a separate smoke overlay. There is no moving waterball layer.
+
+## Local development
+
+Run from this directory:
+
+```sh
+python3 -m http.server 4173 --bind 0.0.0.0
+```
+
+Open `http://localhost:4173/` on the same computer. Drag the globe vertically with a mouse to flip it upside down and back. The flakes collect quickly while upside down, scatter when returned upright, then settle slowly under gravity. On a phone, tap the motion sensor icon and turn the device upside down and back.
+
+Browsers generally require a secure context for motion sensors. Desktop `localhost` qualifies; a phone opening `http://<computer-LAN-IP>:4173` generally does not. A trusted local HTTPS setup is needed for phone sensor testing across the LAN.
+
+Project preference: keep future previews on a local server. Do not publish this site to ChatGPT Sites unless the user explicitly asks.
