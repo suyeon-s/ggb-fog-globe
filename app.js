@@ -43,7 +43,7 @@ scene.add(key);
 const fill = new THREE.DirectionalLight(0xbfd9e6, .85); fill.position.set(4, 1, -5); scene.add(fill);
 const warm = new THREE.DirectionalLight(0xffd1a8, .55); warm.position.set(4, 4, 4); scene.add(warm);
 
-// Rotate around the middle of the object, so a full flip stays in frame.
+// The model stays fixed on screen; device and mouse rotation affect only the flakes.
 const globe = new THREE.Group(); globe.position.y = .55; scene.add(globe);
 const contents = new THREE.Group(); contents.position.y = -.55; globe.add(contents);
 const mat = (color, roughness=.55, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -241,7 +241,7 @@ stage.addEventListener('pointermove',e=>{
   const now=performance.now(),dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;
   const dt=Math.max(8,now-lastPointer.t),speed=Math.hypot(dx,dy)/dt;
   targetY+=dx*.006;
-  targetX+=dy*.018; // About 175 px of vertical drag turns the globe over.
+  targetX+=dy*.018; // About 175 px simulates turning the phone over.
   targetZ=THREE.MathUtils.clamp(targetZ-dx*.001,-.3,.3);
   if(speed>2.3&&now-burstTime>400)throwFog(.42,dx,dy);
   lastPointer={x:e.clientX,y:e.clientY,t:now};lastPointerVelocity=speed
@@ -313,21 +313,21 @@ function resize(){
 resize();window.addEventListener('resize',resize);
 const clock=new THREE.Clock();
 const gravityLocal=new THREE.Vector3(),inverseRotation=new THREE.Quaternion();
+const virtualRotation=new THREE.Euler();
 let renderTime=0,wasInverted=false,releasePending=false,releaseCooldown=0;
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.04),step=dt*60;
   renderTime+=dt;
-  globe.rotation.x=THREE.MathUtils.damp(globe.rotation.x,targetX,7,dt);
-  globe.rotation.y=THREE.MathUtils.damp(globe.rotation.y,targetY,7,dt);
-  globe.rotation.z=THREE.MathUtils.damp(globe.rotation.z,targetZ,7,dt);
-  globe.updateMatrixWorld();
-  inverseRotation.copy(globe.quaternion).invert();
+  virtualRotation.x=THREE.MathUtils.damp(virtualRotation.x,targetX,7,dt);
+  virtualRotation.y=THREE.MathUtils.damp(virtualRotation.y,targetY,7,dt);
+  virtualRotation.z=THREE.MathUtils.damp(virtualRotation.z,targetZ,7,dt);
+  inverseRotation.setFromEuler(virtualRotation).invert();
   gravityLocal.set(0,-1,0).applyQuaternion(inverseRotation);
-  const inverted=Math.cos(globe.rotation.x)<0;
+  const inverted=Math.cos(virtualRotation.x)<0;
   if(inverted)wasInverted=true;
   else if(wasInverted){wasInverted=false;releasePending=true}
-  if(releasePending&&Math.cos(globe.rotation.x)>.95){
+  if(releasePending&&Math.cos(virtualRotation.x)>.95){
     releaseFlakes();releasePending=false;releaseCooldown=1.6;
   }
   releaseCooldown=Math.max(0,releaseCooldown-dt);
@@ -373,7 +373,6 @@ function animate(){
   fogMaterial.uniforms.uTime.value=renderTime;
   glitterMaterial.uniforms.uEnergy.value=energy;
   glitterMaterial.uniforms.uTime.value=renderTime;
-  contact.material.opacity=Math.max(0,Math.cos(globe.rotation.x));
   renderer.render(scene,camera)
 }
 animate();
