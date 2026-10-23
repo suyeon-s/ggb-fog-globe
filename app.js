@@ -2,6 +2,8 @@ import * as THREE from './three.module.js';
 
 const stage = document.getElementById('stage');
 const button = document.getElementById('sensor-button');
+const permissionGate = document.getElementById('permission-gate');
+const permissionMessage = document.getElementById('permission-message');
 const instruction = document.getElementById('instruction-text');
 const scene = new THREE.Scene();
 scene.background = null;
@@ -281,22 +283,62 @@ function orientation(e){
   targetX=unwrappedBeta*Math.PI/180;
   targetZ=THREE.MathUtils.clamp(-(e.gamma-firstGamma)*Math.PI/180,-1.3,1.3);
 }
-button.addEventListener('click',async()=>{
+function startSensors(){
+  if(!sensorOn){
+    if(typeof DeviceMotionEvent!=='undefined')window.addEventListener('devicemotion',motion);
+    if(typeof DeviceOrientationEvent!=='undefined')window.addEventListener('deviceorientation',orientation);
+    sensorOn=true;
+  }
+  permissionGate.hidden=true;
+  instruction.textContent='Try flipping your phone upside down and back';
+  setTimeout(()=>{
+    if(!receivedMotion&&!receivedOrientation){
+      permissionGate.hidden=false;
+      permissionMessage.textContent='No motion data received. Check your browser motion settings.';
+    }
+  },3500);
+}
+async function enableSensors(){
+  if(!window.isSecureContext){
+    permissionMessage.textContent='Phone motion sensors require HTTPS.';
+    return;
+  }
+  const hasMotion=typeof DeviceMotionEvent!=='undefined';
+  const hasOrientation=typeof DeviceOrientationEvent!=='undefined';
+  if(!hasMotion&&!hasOrientation){
+    permissionMessage.textContent='Motion sensors are unavailable in this browser.';
+    return;
+  }
+  button.disabled=true;
   try{
-    if(!window.isSecureContext){button.hidden=true;instruction.textContent='Phone motion sensors require HTTPS';return}
-    if(typeof DeviceMotionEvent==='undefined'){button.hidden=true;instruction.textContent='Motion sensors are unavailable on this device';return}
-    if(typeof DeviceMotionEvent.requestPermission==='function'){
-      const result=await DeviceMotionEvent.requestPermission();
-      if(result!=='granted'){instruction.textContent='Motion access is required';return}
+    let motionGranted=false;
+    let orientationGranted=false;
+    if(hasMotion){
+      motionGranted=typeof DeviceMotionEvent.requestPermission==='function'?
+        await DeviceMotionEvent.requestPermission()==='granted':true;
     }
-    if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
-      await DeviceOrientationEvent.requestPermission()
+    if(hasOrientation){
+      try{
+        orientationGranted=typeof DeviceOrientationEvent.requestPermission==='function'?
+          await DeviceOrientationEvent.requestPermission()==='granted':true;
+      }catch{orientationGranted=false}
     }
-    if(!sensorOn){window.addEventListener('devicemotion',motion);window.addEventListener('deviceorientation',orientation);sensorOn=true}
-    button.hidden=true;instruction.textContent='Try flipping your phone upside down and back';
-    setTimeout(()=>{if(!receivedMotion)instruction.textContent='No motion data received. Open this page in a mobile browser'},3500)
-  }catch{instruction.textContent='Unable to enable motion sensors. Check your browser permissions'}
-});
+    if(!motionGranted&&!orientationGranted){
+      permissionMessage.textContent='Motion access is required. Check your browser settings and tap Allow again.';
+      return;
+    }
+    startSensors();
+  }catch{
+    permissionMessage.textContent='Unable to request motion access. Check your browser settings.';
+  }finally{button.disabled=false}
+}
+button.addEventListener('click',enableSensors);
+if(matchMedia('(pointer:coarse)').matches){
+  const needsPrompt=(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')||
+    (typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function');
+  if(!window.isSecureContext)permissionMessage.textContent='Phone motion sensors require HTTPS.';
+  else if(!needsPrompt)enableSensors();
+}else permissionGate.hidden=true;
 if(matchMedia('(hover:hover) and (pointer:fine)').matches){instruction.textContent='Drag up and down to flip the globe'}
 
 function resize(){

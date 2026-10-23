@@ -10,7 +10,7 @@ Run from this directory:
 python3 -m http.server 4173 --bind 0.0.0.0
 ```
 
-Open `http://localhost:4173/` on the same computer. Drag vertically with a mouse to simulate flipping the phone upside down and back. The glass globe and bridge stay fixed on screen; only the flakes respond to the changed gravity. The flakes collect quickly while upside down, scatter when returned upright, then settle slowly. On a phone, tap the motion sensor icon and turn the device upside down and back.
+Open `http://localhost:4173/` on the same computer. Drag vertically with a mouse to simulate flipping the phone upside down and back. The glass globe and bridge stay fixed on screen; only the flakes respond to the changed gravity. The flakes collect quickly while upside down, scatter when returned upright, then settle slowly. On phones that require motion permission, the permission screen appears on entry; tap **Allow** to open the browser's permission prompt. Other phones start the sensor automatically.
 
 Browsers generally require a secure context for motion sensors. Desktop `localhost` qualifies; a phone opening `http://<computer-LAN-IP>:4173` generally does not. A trusted local HTTPS setup is needed for phone sensor testing across the LAN.
 
