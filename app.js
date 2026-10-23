@@ -172,8 +172,8 @@ fogGeometry.setAttribute('aOpacity',new THREE.BufferAttribute(fogAlpha,1));
 fogGeometry.setAttribute('aSeed',new THREE.BufferAttribute(fogSeed,1));
 const fogMaterial=new THREE.ShaderMaterial({
   uniforms:{uScale:{value:800},uEnergy:{value:0},uTime:{value:0}},
-  vertexShader:`attribute float aSize;attribute float aOpacity;attribute float aSeed;uniform float uScale;varying float vOpacity;varying float vSeed;varying float vTop;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,2.,72.);vOpacity=aOpacity;vSeed=aSeed;vTop=smoothstep(1.55,2.45,position.y);}`,
-  fragmentShader:`varying float vOpacity;varying float vTop;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float a=exp(-r*r*5.5)*vOpacity*.58*mix(1.,.30,vTop);gl_FragColor=vec4(.83,.88,.89,a);}`,
+  vertexShader:`attribute float aSize;attribute float aOpacity;attribute float aSeed;uniform float uScale;varying float vOpacity;varying float vSeed;varying float vTop;varying float vShell;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,2.,72.);vOpacity=aOpacity;vSeed=aSeed;vTop=smoothstep(1.55,2.45,position.y);vShell=smoothstep(1.55,1.95,length(position-vec3(0.,.65,0.)));}`,
+  fragmentShader:`varying float vOpacity;varying float vTop;varying float vShell;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float a=exp(-r*r*5.5)*vOpacity*.58*mix(1.,.30,vTop)*mix(1.,.25,vShell);gl_FragColor=vec4(.83,.88,.89,a);}`,
   transparent:true,depthWrite:false,depthTest:true,blending:THREE.NormalBlending,toneMapped:false
 });
 const fogPoints=new THREE.Points(fogGeometry,fogMaterial);fogPoints.frustumCulled=false;contents.add(fogPoints);
@@ -193,8 +193,8 @@ glitterGeometry.setAttribute('aLum',new THREE.BufferAttribute(glitterLum,1));
 glitterGeometry.setAttribute('aSeed',new THREE.BufferAttribute(glitterSeed,1));
 const glitterMaterial=new THREE.ShaderMaterial({
   uniforms:{uScale:{value:800},uEnergy:{value:0},uTime:{value:0}},
-  vertexShader:`attribute float aSize;attribute float aLum;attribute float aSeed;uniform float uScale;varying float vLum;varying float vSeed;varying float vTop;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,1.,10.);vLum=aLum;vSeed=aSeed;vTop=smoothstep(1.55,2.45,position.y);}`,
-  fragmentShader:`uniform float uTime;varying float vLum;varying float vSeed;varying float vTop;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float core=exp(-r*r*11.);float cross=(exp(-abs(p.x)*26.)*exp(-abs(p.y)*5.)+exp(-abs(p.y)*26.)*exp(-abs(p.x)*5.))*.15;float twinkle=.82+.18*sin(uTime*3.+vSeed*9.);float a=(core+cross)*vLum*twinkle*.27*mix(1.,.30,vTop);vec3 c=mix(vec3(.62,.72,.76),vec3(1.,1.,.98),vLum);gl_FragColor=vec4(c,a);}`,
+  vertexShader:`attribute float aSize;attribute float aLum;attribute float aSeed;uniform float uScale;varying float vLum;varying float vSeed;varying float vTop;varying float vShell;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,1.,10.);vLum=aLum;vSeed=aSeed;vTop=smoothstep(1.55,2.45,position.y);vShell=smoothstep(1.55,1.95,length(position-vec3(0.,.65,0.)));}`,
+  fragmentShader:`uniform float uTime;varying float vLum;varying float vSeed;varying float vTop;varying float vShell;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float core=exp(-r*r*11.);float cross=(exp(-abs(p.x)*26.)*exp(-abs(p.y)*5.)+exp(-abs(p.y)*26.)*exp(-abs(p.x)*5.))*.15;float twinkle=.82+.18*sin(uTime*3.+vSeed*9.);float a=(core+cross)*vLum*twinkle*.27*mix(1.,.30,vTop)*mix(1.,.25,vShell);vec3 c=mix(vec3(.62,.72,.76),vec3(1.,1.,.98),vLum);gl_FragColor=vec4(c,a);}`,
   transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,toneMapped:false
 });
 const glitters=new THREE.Points(glitterGeometry,glitterMaterial);glitters.frustumCulled=false;contents.add(glitters);
@@ -247,9 +247,10 @@ stage.addEventListener('pointermove',e=>{
   if(!dragging||e.pointerType!=='mouse')return;
   const now=performance.now(),dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;
   const dt=Math.max(8,now-lastPointer.t),speed=Math.hypot(dx,dy)/dt;
-  targetY+=dx*.006;
+  targetY+=dx*.004;
   targetX+=dy*.018; // About 175 px simulates turning the phone over.
-  targetZ=THREE.MathUtils.clamp(targetZ-dx*.001,-.3,.3);
+  targetZ=THREE.MathUtils.clamp(targetZ-dx*.012,-1.35,1.35);
+  if(Math.abs(dx)>1)setSpin(0,0,-dx/dt*140,now);
   if(speed>2.3&&now-burstTime>400)throwFog(.42,dx,dy);
   lastPointer={x:e.clientX,y:e.clientY,t:now};lastPointerVelocity=speed
 });
@@ -259,15 +260,37 @@ stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercance
 let sensorOn=false,receivedMotion=false,receivedOrientation=false,lastAccel=null,lastShake=0;
 const measuredGravity=new THREE.Vector3(),orientationGravity=new THREE.Vector3(0,-1,0);
 const smoothedGravity=new THREE.Vector3(0,-1,0);
+const linearInput=new THREE.Vector3(),linearFlow=new THREE.Vector3();
+const spinInput=new THREE.Vector3(),spinFlow=new THREE.Vector3(),still=new THREE.Vector3();
+const sensorEuler=new THREE.Euler(0,0,0,'ZXY');
+const sensorOrientation=new THREE.Quaternion(),previousSensorOrientation=new THREE.Quaternion(),sensorDelta=new THREE.Quaternion();
 let hasGravitySample=false,gravityLastAt=0,orientationLastAt=0,sensorStartedAt=0;
 let latestBeta=null,sensorPolarity=null,polarityCheckedWithOrientation=false;
+let linearLastAt=0,spinLastAt=0,gyroLastAt=0,hasSensorOrientation=false;
+function setSpin(x,y,z,now){
+  const degreesPerSecond=Math.hypot(x,y,z);
+  if(!Number.isFinite(degreesPerSecond)||degreesPerSecond<8)return false;
+  spinInput.set(x,y,z).multiplyScalar(Math.PI/180).clampLength(0,2.4);
+  spinLastAt=now;
+  return true;
+}
 function motion(e){
+  const now=performance.now();
+  receivedMotion=true;
+  const rate=e.rotationRate;
+  if(rate&&[rate.alpha,rate.beta,rate.gamma].some(Number.isFinite)){
+    if(setSpin(rate.alpha||0,rate.beta||0,rate.gamma||0,now))gyroLastAt=now;
+  }
   const free=e.acceleration,hasFree=free&&[free.x,free.y,free.z].some(Number.isFinite);
   const a=hasFree?free:e.accelerationIncludingGravity;if(!a)return;
-  receivedMotion=true;
   const x=a.x||0,y=a.y||0,z=a.z||0;
   const mag=hasFree?Math.hypot(x,y,z):lastAccel?Math.hypot(x-lastAccel.x,y-lastAccel.y,z-lastAccel.z):0;
-  lastAccel={x,y,z};const now=performance.now();
+  lastAccel={x,y,z};
+  if(hasFree){
+    // The water keeps moving briefly opposite a sideways jolt of the phone.
+    linearInput.set(-x,-y,-z).clampLength(0,8);
+    linearLastAt=now;
+  }
   // Browsers disagree on the sign of accelerationIncludingGravity. Determine
   // the polarity from the phone's upright orientation instead of assuming it.
   if(e.accelerationIncludingGravity){
@@ -304,7 +327,28 @@ function orientation(e){
   if(e.beta==null||e.gamma==null)return;
   receivedOrientation=true;
   latestBeta=e.beta;
-  orientationLastAt=performance.now();
+  const now=performance.now();
+  const interval=(now-orientationLastAt)/1000;
+  sensorEuler.set(
+    THREE.MathUtils.degToRad(e.beta),
+    THREE.MathUtils.degToRad(e.gamma),
+    THREE.MathUtils.degToRad(Number.isFinite(e.alpha)?e.alpha:0),
+    'ZXY'
+  );
+  sensorOrientation.setFromEuler(sensorEuler);
+  if(hasSensorOrientation&&interval>.012&&interval<.3&&now-gyroLastAt>250){
+    // The orientation delta is converted back into device-local axes, so a
+    // portrait phone turning left/right still stirs the flakes without a gyro.
+    sensorDelta.copy(previousSensorOrientation).invert().multiply(sensorOrientation);
+    if(sensorDelta.w<0)sensorDelta.set(-sensorDelta.x,-sensorDelta.y,-sensorDelta.z,-sensorDelta.w);
+    const sinHalf=Math.hypot(sensorDelta.x,sensorDelta.y,sensorDelta.z);
+    if(sinHalf>1e-5){
+      const rate=THREE.MathUtils.radToDeg(2*Math.atan2(sinHalf,sensorDelta.w))/interval/sinHalf;
+      setSpin(sensorDelta.x*rate,sensorDelta.y*rate,sensorDelta.z*rate,now);
+    }
+  }
+  previousSensorOrientation.copy(sensorOrientation);hasSensorOrientation=true;
+  orientationLastAt=now;
   const beta=THREE.MathUtils.degToRad(e.beta),gamma=THREE.MathUtils.degToRad(e.gamma);
   // Device orientation is Z-X-Y. Heading does not affect the direction of down.
   orientationGravity.set(
@@ -386,23 +430,41 @@ function resize(){
 resize();window.addEventListener('resize',resize);
 const clock=new THREE.Clock();
 const gravityLocal=new THREE.Vector3(),inverseRotation=new THREE.Quaternion();
+const previousGravity=new THREE.Vector3(0,-1,0);
 const virtualRotation=new THREE.Euler();
+const spinAxis=new THREE.Vector3(),spinRotation=new THREE.Quaternion(),spinMatrix=new THREE.Matrix4();
 let renderTime=0,inverted=false,releasePending=false,releaseCooldown=0;
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.04),step=dt*60;
+  const now=performance.now();
   renderTime+=dt;
   virtualRotation.x=THREE.MathUtils.damp(virtualRotation.x,targetX,7,dt);
   virtualRotation.y=THREE.MathUtils.damp(virtualRotation.y,targetY,7,dt);
   virtualRotation.z=THREE.MathUtils.damp(virtualRotation.z,targetZ,7,dt);
   inverseRotation.setFromEuler(virtualRotation).invert();
-  if(hasGravitySample&&performance.now()-gravityLastAt<1200){
+  if(hasGravitySample&&now-gravityLastAt<1200){
     smoothedGravity.lerp(measuredGravity,1-Math.exp(-dt*7));
     gravityLocal.copy(smoothedGravity);
-  }else if(sensorOn&&receivedOrientation&&performance.now()-orientationLastAt<1200){
+  }else if(sensorOn&&receivedOrientation&&now-orientationLastAt<1200){
     smoothedGravity.lerp(orientationGravity,1-Math.exp(-dt*7));
     gravityLocal.copy(smoothedGravity);
   }else gravityLocal.set(0,-1,0).applyQuaternion(inverseRotation);
+  // A quick change of tilt carries the suspended flakes across the globe.
+  const sideJoltX=THREE.MathUtils.clamp(gravityLocal.x-previousGravity.x,-.12,.12);
+  const sideJoltZ=THREE.MathUtils.clamp(gravityLocal.z-previousGravity.z,-.12,.12);
+  previousGravity.copy(gravityLocal);
+  linearFlow.lerp(now-linearLastAt<220?linearInput:still,1-Math.exp(-dt*12));
+  spinFlow.lerp(now-spinLastAt<250?spinInput:still,1-Math.exp(-dt*(now-spinLastAt<250?10:3.5)));
+  const spinning=spinFlow.lengthSq()>.0025,moving=linearFlow.lengthSq()>.01;
+  if(spinning){
+    const rate=spinFlow.length();
+    spinAxis.copy(spinFlow).multiplyScalar(1/rate);
+    spinRotation.setFromAxisAngle(spinAxis,-rate*.008*step);
+    spinMatrix.makeRotationFromQuaternion(spinRotation);
+  }
+  const rotation=spinMatrix.elements;
+  const spinLift=spinning?Math.min(spinFlow.length(),2.4)*.000013*step:0;
   // Hysteresis prevents a half-turned phone from repeatedly firing the release.
   if(!inverted&&gravityLocal.y>.18)inverted=true;
   else if(inverted&&gravityLocal.y<-.18){inverted=false;releasePending=true}
@@ -424,9 +486,17 @@ function animate(){
     let x=positions[j],y=positions[j+1],z=positions[j+2];
     const baseGravity=(i<fogCount?.000009:.000018)*fallFactor[i];
     const g=baseGravity*(1+invertedPull*27);
-    velocity[j]+=gravityLocal.x*g*step;
+    const lateralG=baseGravity*10;
+    velocity[j]+=gravityLocal.x*lateralG*step+sideJoltX*.012;
     velocity[j+1]+=gravityLocal.y*g*step;
-    velocity[j+2]+=gravityLocal.z*g*step;
+    velocity[j+2]+=gravityLocal.z*lateralG*step+sideJoltZ*.012;
+    if(spinLift&&y<.28)velocity[j+1]+=spinLift*Math.min(1,(.28-y)*1.6);
+    if(moving){
+      const inertia=.00022*step;
+      velocity[j]+=linearFlow.x*inertia;
+      velocity[j+1]+=linearFlow.y*inertia;
+      velocity[j+2]+=linearFlow.z*inertia;
+    }
     if(energy>.015){
       velocity[j]+=(Math.random()-.5)*energy*.00025*step;
       velocity[j+1]+=(Math.random()-.5)*energy*.00010*step;
@@ -435,6 +505,15 @@ function animate(){
     }
     velocity[j]*=damping;velocity[j+1]*=damping;velocity[j+2]*=damping;
     x+=velocity[j]*step;y+=velocity[j+1]*step;z+=velocity[j+2]*step;
+    if(spinning){
+      // Rotate suspended water around the globe's centre. Rotating positions
+      // preserves their radius, unlike a perpetual tangential force that
+      // drives glitter into an artificial bright ring against the glass.
+      const ox=x,oy=y-.65,oz=z;
+      x=rotation[0]*ox+rotation[4]*oy+rotation[8]*oz;
+      y=.65+rotation[1]*ox+rotation[5]*oy+rotation[9]*oz;
+      z=rotation[2]*ox+rotation[6]*oy+rotation[10]*oz;
+    }
     // Suspended flakes cannot leave the inner wall or pass through the model's floor.
     const d=Math.hypot(x,y-.65,z);
     const limit=wallRadius[i];
