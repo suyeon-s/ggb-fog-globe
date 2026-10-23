@@ -257,9 +257,10 @@ function endDrag(){dragging=false;stage.classList.remove('grabbing')}
 stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);
 
 let sensorOn=false,receivedMotion=false,receivedOrientation=false,lastAccel=null,lastShake=0;
-let lastBeta=null,unwrappedBeta=0,firstGamma=null;
-const measuredGravity=new THREE.Vector3(),smoothedGravity=new THREE.Vector3(0,-1,0);
-let hasGravitySample=false,gravityLastAt=0;
+const measuredGravity=new THREE.Vector3(),orientationGravity=new THREE.Vector3(0,-1,0);
+const smoothedGravity=new THREE.Vector3(0,-1,0);
+let hasGravitySample=false,gravityLastAt=0,orientationLastAt=0,sensorStartedAt=0;
+let latestBeta=null,sensorPolarity=null,polarityCheckedWithOrientation=false;
 function motion(e){
   const free=e.acceleration,hasFree=free&&[free.x,free.y,free.z].some(Number.isFinite);
   const a=hasFree?free:e.accelerationIncludingGravity;if(!a)return;
@@ -267,17 +268,33 @@ function motion(e){
   const x=a.x||0,y=a.y||0,z=a.z||0;
   const mag=hasFree?Math.hypot(x,y,z):lastAccel?Math.hypot(x-lastAccel.x,y-lastAccel.y,z-lastAccel.z):0;
   lastAccel={x,y,z};const now=performance.now();
-  // Proper acceleration points opposite gravity in the device's x/y/z frame.
-  // Its negative is the real gravity direction, independent of the start pose.
+  // Browsers disagree on the sign of accelerationIncludingGravity. Determine
+  // the polarity from the phone's upright orientation instead of assuming it.
   if(e.accelerationIncludingGravity){
     const raw=e.accelerationIncludingGravity;
     if([raw.x,raw.y,raw.z].every(Number.isFinite)){
       const current=new THREE.Vector3(raw.x,raw.y,raw.z);
       const strength=current.length();
       if(strength>7.2&&strength<12.2){
-        measuredGravity.copy(current).multiplyScalar(-1/strength);
-        hasGravitySample=true;
-        gravityLastAt=now;
+        const y=current.y/strength;
+        const uprightness=latestBeta===null?0:Math.sin(THREE.MathUtils.degToRad(latestBeta));
+        const orientationUsable=Math.abs(uprightness)>.65&&Math.abs(y)>.55;
+        if(orientationUsable&&!polarityCheckedWithOrientation){
+          const corrected=-Math.sign(uprightness*y);
+          if(sensorPolarity!==null&&sensorPolarity!==corrected){
+            smoothedGravity.copy(current).multiplyScalar(corrected/strength);
+          }
+          sensorPolarity=corrected;
+          polarityCheckedWithOrientation=true;
+        }else if(sensorPolarity===null&&now-sensorStartedAt>400&&Math.abs(y)>.55){
+          // Orientation permission can be unavailable; ask users to start upright.
+          sensorPolarity=-Math.sign(y);
+        }
+        if(sensorPolarity!==null){
+          measuredGravity.copy(current).multiplyScalar(sensorPolarity/strength);
+          hasGravitySample=true;
+          gravityLastAt=now;
+        }
       }
     }
   }
@@ -286,15 +303,19 @@ function motion(e){
 function orientation(e){
   if(e.beta==null||e.gamma==null)return;
   receivedOrientation=true;
-  if(lastBeta===null){lastBeta=e.beta;firstGamma=e.gamma;return}
-  let change=e.beta-lastBeta;
-  if(change>180)change-=360;if(change< -180)change+=360;
-  unwrappedBeta+=change;lastBeta=e.beta;
-  targetX=unwrappedBeta*Math.PI/180;
-  targetZ=THREE.MathUtils.clamp(-(e.gamma-firstGamma)*Math.PI/180,-1.3,1.3);
+  latestBeta=e.beta;
+  orientationLastAt=performance.now();
+  const beta=THREE.MathUtils.degToRad(e.beta),gamma=THREE.MathUtils.degToRad(e.gamma);
+  // Device orientation is Z-X-Y. Heading does not affect the direction of down.
+  orientationGravity.set(
+    Math.sin(gamma)*Math.cos(beta),
+    -Math.sin(beta),
+    -Math.cos(gamma)*Math.cos(beta)
+  ).normalize();
 }
 function startSensors(){
   if(!sensorOn){
+    sensorStartedAt=performance.now();
     if(typeof DeviceMotionEvent!=='undefined')window.addEventListener('devicemotion',motion);
     if(typeof DeviceOrientationEvent!=='undefined')window.addEventListener('deviceorientation',orientation);
     sensorOn=true;
@@ -376,7 +397,10 @@ function animate(){
   virtualRotation.z=THREE.MathUtils.damp(virtualRotation.z,targetZ,7,dt);
   inverseRotation.setFromEuler(virtualRotation).invert();
   if(hasGravitySample&&performance.now()-gravityLastAt<1200){
-    smoothedGravity.lerp(measuredGravity,1-Math.exp(-dt*7)).normalize();
+    smoothedGravity.lerp(measuredGravity,1-Math.exp(-dt*7));
+    gravityLocal.copy(smoothedGravity);
+  }else if(sensorOn&&receivedOrientation&&performance.now()-orientationLastAt<1200){
+    smoothedGravity.lerp(orientationGravity,1-Math.exp(-dt*7));
     gravityLocal.copy(smoothedGravity);
   }else gravityLocal.set(0,-1,0).applyQuaternion(inverseRotation);
   // Hysteresis prevents a half-turned phone from repeatedly firing the release.
