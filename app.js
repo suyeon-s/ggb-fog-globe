@@ -149,10 +149,15 @@ for(const x of [-1.68,1.68])box(.07,.34,.36,orange,x,.43,0);
 const lowPower=matchMedia('(pointer:coarse)').matches||(typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4);
 const fogCount=lowPower?12000:18000, glitterCount=lowPower?36000:58000, total=fogCount+glitterCount;
 const positions=new Float32Array(total*3),velocity=new Float32Array(total*3);
-const fallFactor=new Float32Array(total);
+const fallFactor=new Float32Array(total),wallRadius=new Float32Array(total);
 let energy=0,burstTime=0;
 function randomPoint(){let x,y,z;do{x=(Math.random()-.5)*2.8;y=-.27+Math.pow(Math.random(),.82)*2.55;z=(Math.random()-.5)*2.8}while(x*x+(y-.65)**2+z*z>3.1);return [x,y,z]}
-for(let i=0;i<total;i++){positions.set(randomPoint(),i*3);fallFactor[i]=.55+Math.random()*.9}
+for(let i=0;i<total;i++){
+  positions.set(randomPoint(),i*3);
+  fallFactor[i]=.55+Math.random()*.9;
+  // A little depth at the wall keeps settled glitter from becoming a flat white arc.
+  wallRadius[i]=1.965-Math.random()*(i<fogCount?.24:.18);
+}
 const fogPos=new Float32Array(fogCount*3),fogSize=new Float32Array(fogCount),fogAlpha=new Float32Array(fogCount),fogSeed=new Float32Array(fogCount);
 for(let i=0;i<fogCount;i++){
   fogPos.set(positions.subarray(i*3,i*3+3),i*3);
@@ -167,8 +172,8 @@ fogGeometry.setAttribute('aOpacity',new THREE.BufferAttribute(fogAlpha,1));
 fogGeometry.setAttribute('aSeed',new THREE.BufferAttribute(fogSeed,1));
 const fogMaterial=new THREE.ShaderMaterial({
   uniforms:{uScale:{value:800},uEnergy:{value:0},uTime:{value:0}},
-  vertexShader:`attribute float aSize;attribute float aOpacity;attribute float aSeed;uniform float uScale;varying float vOpacity;varying float vSeed;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,2.,72.);vOpacity=aOpacity;vSeed=aSeed;}`,
-  fragmentShader:`varying float vOpacity;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float a=exp(-r*r*5.5)*vOpacity;gl_FragColor=vec4(.83,.88,.89,a);}`,
+  vertexShader:`attribute float aSize;attribute float aOpacity;attribute float aSeed;uniform float uScale;varying float vOpacity;varying float vSeed;varying float vTop;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,2.,72.);vOpacity=aOpacity;vSeed=aSeed;vTop=smoothstep(1.55,2.45,position.y);}`,
+  fragmentShader:`varying float vOpacity;varying float vTop;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float a=exp(-r*r*5.5)*vOpacity*.58*mix(1.,.30,vTop);gl_FragColor=vec4(.83,.88,.89,a);}`,
   transparent:true,depthWrite:false,depthTest:true,blending:THREE.NormalBlending,toneMapped:false
 });
 const fogPoints=new THREE.Points(fogGeometry,fogMaterial);fogPoints.frustumCulled=false;contents.add(fogPoints);
@@ -188,8 +193,8 @@ glitterGeometry.setAttribute('aLum',new THREE.BufferAttribute(glitterLum,1));
 glitterGeometry.setAttribute('aSeed',new THREE.BufferAttribute(glitterSeed,1));
 const glitterMaterial=new THREE.ShaderMaterial({
   uniforms:{uScale:{value:800},uEnergy:{value:0},uTime:{value:0}},
-  vertexShader:`attribute float aSize;attribute float aLum;attribute float aSeed;uniform float uScale;varying float vLum;varying float vSeed;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,1.,10.);vLum=aLum;vSeed=aSeed;}`,
-  fragmentShader:`uniform float uTime;varying float vLum;varying float vSeed;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float core=exp(-r*r*11.);float cross=(exp(-abs(p.x)*26.)*exp(-abs(p.y)*5.)+exp(-abs(p.y)*26.)*exp(-abs(p.x)*5.))*.15;float twinkle=.82+.18*sin(uTime*3.+vSeed*9.);float a=(core+cross)*vLum*twinkle*.70;vec3 c=mix(vec3(.62,.72,.76),vec3(1.,1.,.98),vLum);gl_FragColor=vec4(c,a);}`,
+  vertexShader:`attribute float aSize;attribute float aLum;attribute float aSeed;uniform float uScale;varying float vLum;varying float vSeed;varying float vTop;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/-mv.z,1.,10.);vLum=aLum;vSeed=aSeed;vTop=smoothstep(1.55,2.45,position.y);}`,
+  fragmentShader:`uniform float uTime;varying float vLum;varying float vSeed;varying float vTop;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float core=exp(-r*r*11.);float cross=(exp(-abs(p.x)*26.)*exp(-abs(p.y)*5.)+exp(-abs(p.y)*26.)*exp(-abs(p.x)*5.))*.15;float twinkle=.82+.18*sin(uTime*3.+vSeed*9.);float a=(core+cross)*vLum*twinkle*.27*mix(1.,.30,vTop);vec3 c=mix(vec3(.62,.72,.76),vec3(1.,1.,.98),vLum);gl_FragColor=vec4(c,a);}`,
   transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,toneMapped:false
 });
 const glitters=new THREE.Points(glitterGeometry,glitterMaterial);glitters.frustumCulled=false;contents.add(glitters);
@@ -222,14 +227,14 @@ function throwFog(force,dx=0,dy=0){
   }
 }
 function releaseFlakes(){
-  energy=Math.min(4.5,energy+2.7);burstTime=performance.now();
+  energy=Math.min(4.5,energy+2.0);burstTime=performance.now();
   instruction.textContent='Silver flakes swirl';
   for(let i=0;i<total;i++){
     const j=i*3;
     const angle=Math.random()*Math.PI*2;
-    const spread=.022+Math.random()*.060;
+    const spread=.012+Math.random()*.038;
     velocity[j]+=Math.cos(angle)*spread;
-    velocity[j+1]-=.018+Math.random()**2*.112;
+    velocity[j+1]-=.008+Math.random()**2*.070;
     velocity[j+2]+=Math.sin(angle)*spread;
   }
 }
@@ -253,7 +258,8 @@ stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercance
 
 let sensorOn=false,receivedMotion=false,receivedOrientation=false,lastAccel=null,lastShake=0;
 let lastBeta=null,unwrappedBeta=0,firstGamma=null;
-let baselineGravity=null;
+const measuredGravity=new THREE.Vector3(),smoothedGravity=new THREE.Vector3(0,-1,0);
+let hasGravitySample=false,gravityLastAt=0;
 function motion(e){
   const free=e.acceleration,hasFree=free&&[free.x,free.y,free.z].some(Number.isFinite);
   const a=hasFree?free:e.accelerationIncludingGravity;if(!a)return;
@@ -261,14 +267,18 @@ function motion(e){
   const x=a.x||0,y=a.y||0,z=a.z||0;
   const mag=hasFree?Math.hypot(x,y,z):lastAccel?Math.hypot(x-lastAccel.x,y-lastAccel.y,z-lastAccel.z):0;
   lastAccel={x,y,z};const now=performance.now();
-  // Fallback for browsers that expose gravity but not deviceorientation.
-  if(!receivedOrientation&&e.accelerationIncludingGravity){
+  // Proper acceleration points opposite gravity in the device's x/y/z frame.
+  // Its negative is the real gravity direction, independent of the start pose.
+  if(e.accelerationIncludingGravity){
     const raw=e.accelerationIncludingGravity;
-    const current=new THREE.Vector3(raw.x||0,raw.y||0,raw.z||0);
-    if(current.lengthSq()>16){
-      current.normalize();
-      if(!baselineGravity)baselineGravity=current.clone();
-      targetX=Math.acos(THREE.MathUtils.clamp(baselineGravity.dot(current),-1,1));
+    if([raw.x,raw.y,raw.z].every(Number.isFinite)){
+      const current=new THREE.Vector3(raw.x,raw.y,raw.z);
+      const strength=current.length();
+      if(strength>7.2&&strength<12.2){
+        measuredGravity.copy(current).multiplyScalar(-1/strength);
+        hasGravitySample=true;
+        gravityLastAt=now;
+      }
     }
   }
   if(mag>13&&now-lastShake>400){throwFog(Math.min(.55,mag/45),x*2,y*2);lastShake=now}
@@ -356,7 +366,7 @@ resize();window.addEventListener('resize',resize);
 const clock=new THREE.Clock();
 const gravityLocal=new THREE.Vector3(),inverseRotation=new THREE.Quaternion();
 const virtualRotation=new THREE.Euler();
-let renderTime=0,wasInverted=false,releasePending=false,releaseCooldown=0;
+let renderTime=0,inverted=false,releasePending=false,releaseCooldown=0;
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.04),step=dt*60;
@@ -365,11 +375,14 @@ function animate(){
   virtualRotation.y=THREE.MathUtils.damp(virtualRotation.y,targetY,7,dt);
   virtualRotation.z=THREE.MathUtils.damp(virtualRotation.z,targetZ,7,dt);
   inverseRotation.setFromEuler(virtualRotation).invert();
-  gravityLocal.set(0,-1,0).applyQuaternion(inverseRotation);
-  const inverted=Math.cos(virtualRotation.x)<0;
-  if(inverted)wasInverted=true;
-  else if(wasInverted){wasInverted=false;releasePending=true}
-  if(releasePending&&Math.cos(virtualRotation.x)>.95){
+  if(hasGravitySample&&performance.now()-gravityLastAt<1200){
+    smoothedGravity.lerp(measuredGravity,1-Math.exp(-dt*7)).normalize();
+    gravityLocal.copy(smoothedGravity);
+  }else gravityLocal.set(0,-1,0).applyQuaternion(inverseRotation);
+  // Hysteresis prevents a half-turned phone from repeatedly firing the release.
+  if(!inverted&&gravityLocal.y>.18)inverted=true;
+  else if(inverted&&gravityLocal.y<-.18){inverted=false;releasePending=true}
+  if(releasePending&&gravityLocal.y<-.90){
     releaseFlakes();releasePending=false;releaseCooldown=1.6;
   }
   releaseCooldown=Math.max(0,releaseCooldown-dt);
@@ -378,13 +391,15 @@ function animate(){
     instruction.textContent=matchMedia('(hover:hover) and (pointer:fine)').matches?
       'Drag up and down to flip the globe':'Try flipping your phone again';
   }
-  // Flakes pack quickly at the inverted cap; after the return burst they drift slowly.
-  const damping=Math.pow(inverted?.967:releaseCooldown>0?.965:.983,step);
+  // Viscous water limits fall speed. The stronger inverted drift gathers flakes
+  // without an abrupt, perfectly flat cap; upright flakes stay suspended longer.
+  const invertedPull=THREE.MathUtils.smoothstep(gravityLocal.y,-.25,.85);
+  const damping=Math.pow(inverted?.977:releaseCooldown>0?.965:.983,step);
   for(let i=0;i<total;i++){
     const j=i*3;
     let x=positions[j],y=positions[j+1],z=positions[j+2];
     const baseGravity=(i<fogCount?.000009:.000018)*fallFactor[i];
-    const g=baseGravity*(inverted?95:1);
+    const g=baseGravity*(1+invertedPull*27);
     velocity[j]+=gravityLocal.x*g*step;
     velocity[j+1]+=gravityLocal.y*g*step;
     velocity[j+2]+=gravityLocal.z*g*step;
@@ -398,13 +413,15 @@ function animate(){
     x+=velocity[j]*step;y+=velocity[j+1]*step;z+=velocity[j+2]*step;
     // Suspended flakes cannot leave the inner wall or pass through the model's floor.
     const d=Math.hypot(x,y-.65,z);
-    if(d>1.82){
+    const limit=wallRadius[i];
+    if(d>limit){
       const nx=x/d,ny=(y-.65)/d,nz=z/d;
-      x=nx*1.82;y=.65+ny*1.82;z=nz*1.82;
+      x=nx*limit;y=.65+ny*limit;z=nz*limit;
       const outward=velocity[j]*nx+velocity[j+1]*ny+velocity[j+2]*nz;
-      if(outward>0){velocity[j]-=1.25*outward*nx;velocity[j+1]-=1.25*outward*ny;velocity[j+2]-=1.25*outward*nz}
+      if(outward>0){velocity[j]-=outward*nx;velocity[j+1]-=outward*ny;velocity[j+2]-=outward*nz}
+      velocity[j]*=.98;velocity[j+1]*=.98;velocity[j+2]*=.98;
     }
-    if(y<-.31){y=-.31;if(velocity[j+1]<0)velocity[j+1]*=-.16;velocity[j]*=.84;velocity[j+2]*=.84}
+    if(y<-.31){y=-.31;if(velocity[j+1]<0)velocity[j+1]=0;velocity[j]*=.84;velocity[j+2]*=.84}
     positions[j]=x;positions[j+1]=y;positions[j+2]=z;
     if(i<fogCount){fogPos[j]=x;fogPos[j+1]=y;fogPos[j+2]=z}
     else{const q=(i-fogCount)*3;glitterPos[q]=x;glitterPos[q+1]=y;glitterPos[q+2]=z}
