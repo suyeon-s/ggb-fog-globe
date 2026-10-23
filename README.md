@@ -2,6 +2,8 @@
 
 Three.js/WebGL interactive fog globe. The Golden Gate Bridge, headlands, glass shell, and shallow sculpted sea base are rendered in 3D. Dense silver microflakes create the fog appearance without a separate smoke overlay. There is no moving waterball layer.
 
+Live site: https://suyeon-s.github.io/ggb-snow-globe/
+
 ## Local development
 
 Run from this directory:
