@@ -18,8 +18,4 @@ Run from this directory:
 python3 -m http.server 4173 --bind 0.0.0.0
 ```
 
-Open `http://localhost:4173/` on the same computer. Drag vertically with a mouse to simulate flipping the phone upside down and back, or horizontally to tilt and swirl the flakes. The glass globe and bridge stay fixed on screen; only the flakes respond to gravity, sideways jolts, and rotation. The flakes collect quickly while upside down, scatter when returned upright, then settle slowly. On phones that require motion permission, hold the phone upright and tap **Allow** to open the browser's permission prompt. The app calibrates the sensor's gravity sign from the phone orientation. Other phones start the sensor automatically.
-
-Browsers generally require a secure context for motion sensors. Desktop `localhost` qualifies; a phone opening `http://<computer-LAN-IP>:4173` generally does not. A trusted local HTTPS setup is needed for phone sensor testing across the LAN.
-
-Project preference: keep future previews on a local server. Do not publish this site to ChatGPT Sites unless the user explicitly asks.
+Open `http://localhost:4173/` in your browser.
