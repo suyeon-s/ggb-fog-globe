@@ -4,8 +4,8 @@ I kept running into this [Golden Gate Bridge fog globe](https://store.parksconse
 
 It's still a work in progress, but I put it online anyway. Open it on your phone and give it a shake to swirl the flakes.
 
-Fully vibe-coded.
+(Fully vibe-coded.)
 
-Three.js/WebGL interactive fog globe. The Golden Gate Bridge, headlands, glass shell, and shallow sculpted sea base are rendered in 3D. Dense silver microflakes create the fog appearance without a separate smoke overlay. There is no moving waterball layer.
+[Open the live demo](https://suyeon-s.github.io/fog-globe/)
 
-Live site: https://suyeon-s.github.io/ggb-snow-globe/
+![Silver flakes swirling around the Golden Gate Bridge inside the fog globe](assets/fog-globe.gif)
